@@ -15,21 +15,12 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       - uses: DeterminateSystems/nix-installer-action@ab0a9732c6464e5bb81efb82a2103c7d98f0946f
-      - uses: DeterminateSystems/magic-nix-cache-action@b8276522d77f21bf19d3574e5bc99186a6c7aa6c
 
-      # With the token the action's post step pushes every store path this job
-      # built, so a later run whose sources hash the same fetches the result
-      # instead of rebuilding it. Two cases pay for themselves here. The
-      # vendored `cargoDeps` derivation is keyed on Cargo.lock alone, so it
-      # survives ordinary source changes. And because `src = ./.` hashes the
-      # tree rather than the history, a squash merge of a PR whose tree already
-      # built lands on `main` with the same store path, so the push build is a
-      # straight cache hit rather than another ten minutes.
       - name: Use Cachix
-        uses: cachix/cachix-action@ad2ddac53f961de1989924296a1f236fcfbaa4fc # v15
+        uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
         with:
           name: ${{ env.CACHIX_CACHE }}
-          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          skipPush: true
 
       - name: Build
         run: nix build -L
@@ -39,7 +30,6 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       - uses: DeterminateSystems/nix-installer-action@ab0a9732c6464e5bb81efb82a2103c7d98f0946f
-      - uses: DeterminateSystems/magic-nix-cache-action@b8276522d77f21bf19d3574e5bc99186a6c7aa6c
 
       # rust-cache computes its key from `rustc -vV` and `Cargo.lock`, so the
       # devshell's toolchain has to be on PATH for the step itself. The cargo
@@ -85,7 +75,6 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       - uses: DeterminateSystems/nix-installer-action@ab0a9732c6464e5bb81efb82a2103c7d98f0946f
-      - uses: DeterminateSystems/magic-nix-cache-action@b8276522d77f21bf19d3574e5bc99186a6c7aa6c
 
       # See the `check` job: rust-cache needs to see the devshell's rustc, and
       # only the Nix store entries get exported so the runner's rustup shims
@@ -111,3 +100,16 @@ jobs:
       - uses: G-Research/common-actions/check-required-lite@2b7dc49cb14f3344fbe6019c14a31165e258c059
         with:
           needs-context: ${{ toJSON(needs) }}
+
+  push-cachix-linux:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [all-required-checks-complete]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
+        with:
+          name: ${{ env.CACHIX_CACHE }}
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - run: nix build -L
